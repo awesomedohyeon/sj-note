@@ -50,6 +50,19 @@ jobs:
       - name: 함수 설치
         working-directory: src/firebase/functions
         run: npm install --omit=dev
+      - name: Claude 키 넣기 (GitHub 비밀값 CLAUDE_KEY)
+        working-directory: src/firebase
+        env: { CK: '${{ secrets.CLAUDE_KEY }}' }
+        run: |
+          FB="npx -y firebase-tools@13"
+          if [ -n "$CK" ]; then
+            printf '%s' "$CK" | tr -d '[:space:]' > $RUNNER_TEMP/ck
+            $FB functions:secrets:set CLAUDE_KEY --data-file $RUNNER_TEMP/ck --project "$PROJECT" --non-interactive --force
+          elif ! $FB functions:secrets:access CLAUDE_KEY --project "$PROJECT" > /dev/null 2>&1; then
+            printf 'unset' > $RUNNER_TEMP/ck
+            $FB functions:secrets:set CLAUDE_KEY --data-file $RUNNER_TEMP/ck --project "$PROJECT" --non-interactive --force
+          fi
+          rm -f $RUNNER_TEMP/ck
       - name: 배포
         working-directory: src/firebase
         run: npx -y firebase-tools@13 deploy --only firestore:rules,storage,functions --project "$PROJECT" --non-interactive --force
@@ -69,7 +82,7 @@ jobs:
         env: { KEYSTORE_B64: '${{ secrets.KEYSTORE_B64 }}' }
         run: |
           if [ -z "$KEYSTORE_B64" ]; then echo "::error::KEYSTORE_B64 비밀값이 없어요. 설치 안내를 확인하세요."; exit 1; fi
-          echo "$KEYSTORE_B64" | base64 -d > src/android/sj.keystore
+          printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > src/android/sj.keystore || { echo "::error::KEYSTORE_B64 값이 잘렸거나 잘못 붙여 넣어졌어요. 처음부터 끝까지 다시 복사해 넣어 주세요."; exit 1; }
       - name: APK 빌드
         working-directory: src/android
         run: gradle --no-daemon assembleStudentRelease assembleTeacherRelease
