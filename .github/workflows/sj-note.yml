@@ -34,7 +34,7 @@ jobs:
       - name: 압축 풀기
         run: mkdir src && unzip -q sj-note.zip -d src
       - uses: actions/setup-node@v4
-        with: { node-version: '20' }
+        with: { node-version: '22' }
       - name: 서비스 계정 준비
         env: { SA: '${{ secrets.FIREBASE_SA }}' }
         run: |
@@ -55,7 +55,7 @@ jobs:
         working-directory: src/firebase
         env: { CK: '${{ secrets.CLAUDE_KEY }}' }
         run: |
-          FB="npx -y firebase-tools@13"
+          FB="npx -y firebase-tools@14"
           if [ -n "$CK" ]; then
             printf '%s' "$CK" | tr -d '[:space:]' > $RUNNER_TEMP/ck
             $FB functions:secrets:set CLAUDE_KEY --data-file $RUNNER_TEMP/ck --project "$PROJECT" --non-interactive --force
@@ -66,7 +66,7 @@ jobs:
           rm -f $RUNNER_TEMP/ck
       - name: 배포
         working-directory: src/firebase
-        run: npx -y firebase-tools@13 deploy --only firestore:rules,storage,functions --project "$PROJECT" --non-interactive --force
+        run: npx -y firebase-tools@14 deploy --only firestore:rules,storage,functions --project "$PROJECT" --non-interactive --force
 
   apk:
     name: 앱 (APK 학생용·선생님용)
