@@ -1,0 +1,88 @@
+name: 생지노트 배포 (화면·서버·앱)
+on:
+  push:
+    branches: [main]
+    paths: ['sj-note.zip', '.github/workflows/sj-note.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency: { group: sj-note, cancel-in-progress: false }
+jobs:
+  web:
+    name: 화면 (GitHub Pages)
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: '${{ steps.dp.outputs.page_url }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - name: 압축 풀기
+        run: |
+          mkdir src && unzip -q sj-note.zip -d src
+          mkdir _site && cd src && cp -r index.html g.html privacy.html sw.js manifest.webmanifest common student t icons ../_site/
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: _site }
+      - id: dp
+        uses: actions/deploy-pages@v4
+
+  server:
+    name: 서버 (Firebase 규칙·함수)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 압축 풀기
+        run: mkdir src && unzip -q sj-note.zip -d src
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: 서비스 계정 준비
+        env: { SA: '${{ secrets.FIREBASE_SA }}' }
+        run: |
+          if [ -z "$SA" ]; then echo "::error::FIREBASE_SA 비밀값이 없어요. 설치 안내를 확인하세요."; exit 1; fi
+          echo "$SA" > $RUNNER_TEMP/sa.json
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> $GITHUB_ENV
+          echo "PROJECT=$(node -e "console.log(require('$RUNNER_TEMP/sa.json').project_id)")" >> $GITHUB_ENV
+      - name: 선생님 이메일을 보안 규칙에 넣기
+        working-directory: src
+        run: |
+          LIST=$(node -e "global.self=global;require('./common/config.js');console.log(self.SJ_CONFIG.TEACHER_EMAILS.map(e=>\"'\"+e.toLowerCase()+\"'\").join(','))")
+          sed -i "s/'teacher@example.com'/$LIST/" firebase/firestore.rules firebase/storage.rules
+          node -e "global.self=global;require('./common/config.js');console.log('TEACHERS='+self.SJ_CONFIG.TEACHER_EMAILS.join(',').toLowerCase())" > firebase/functions/.env
+      - name: 함수 설치
+        working-directory: src/firebase/functions
+        run: npm install --omit=dev
+      - name: 배포
+        working-directory: src/firebase
+        run: npx -y firebase-tools@13 deploy --only firestore:rules,storage,functions --project "$PROJECT" --non-interactive --force
+
+  apk:
+    name: 앱 (APK 학생용·선생님용)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 압축 풀기
+        run: mkdir src && unzip -q sj-note.zip -d src
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: 서명 키 준비
+        env: { KEYSTORE_B64: '${{ secrets.KEYSTORE_B64 }}' }
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "::error::KEYSTORE_B64 비밀값이 없어요. 설치 안내를 확인하세요."; exit 1; fi
+          echo "$KEYSTORE_B64" | base64 -d > src/android/sj.keystore
+      - name: APK 빌드
+        working-directory: src/android
+        run: gradle --no-daemon assembleStudentRelease assembleTeacherRelease
+      - name: 파일 이름 정리
+        run: |
+          mkdir out
+          cp src/android/app/build/outputs/apk/student/release/app-student-release.apk out/SJNote.apk
+          cp src/android/app/build/outputs/apk/teacher/release/app-teacher-release.apk out/SJNote-T.apk
+      - name: 릴리스에 올리기
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: app-latest
+          name: 생지노트 최신 앱
+          body: "학생용: SJNote.apk / 선생님용: SJNote-T.apk"
+          files: out/*.apk
+          make_latest: true
