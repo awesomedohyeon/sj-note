@@ -2,7 +2,7 @@ name: 생지노트 배포 (화면·서버·앱)
 on:
   push:
     branches: [main]
-    paths: ['sj-note.zip', '.github/workflows/sj-note.yml']
+    paths: ['sj-note*.zip', '.github/workflows/sj-note.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -16,9 +16,14 @@ jobs:
     environment: { name: github-pages, url: '${{ steps.dp.outputs.page_url }}' }
     steps:
       - uses: actions/checkout@v4
-      - name: 압축 풀기
+        with: { fetch-depth: 0 }
+      - name: 압축 풀기 (가장 최근에 올린 sj-note*.zip)
         run: |
-          mkdir src && unzip -q sj-note.zip -d src
+          Z=$(for f in sj-note*.zip; do echo "$(git log -1 --format=%ct -- "$f") $f"; done | sort -n | tail -1 | cut -d' ' -f2-)
+          echo "사용할 파일: $Z"
+          mkdir src && unzip -q "$Z" -d src
+      - name: 화면 파일 모으기
+        run: |
           mkdir _site && cd src && cp -r index.html g.html privacy.html sw.js manifest.webmanifest common student t icons ../_site/
       - uses: actions/upload-pages-artifact@v3
         with: { path: _site, name: 'github-pages-${{ github.run_attempt }}' }
@@ -31,8 +36,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: 압축 풀기
-        run: mkdir src && unzip -q sj-note.zip -d src
+        with: { fetch-depth: 0 }
+      - name: 압축 풀기 (가장 최근에 올린 sj-note*.zip)
+        run: |
+          Z=$(for f in sj-note*.zip; do echo "$(git log -1 --format=%ct -- "$f") $f"; done | sort -n | tail -1 | cut -d' ' -f2-)
+          echo "사용할 파일: $Z"
+          mkdir src && unzip -q "$Z" -d src
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
       - name: 서비스 계정 준비
@@ -73,8 +82,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: 압축 풀기
-        run: mkdir src && unzip -q sj-note.zip -d src
+        with: { fetch-depth: 0 }
+      - name: 압축 풀기 (가장 최근에 올린 sj-note*.zip)
+        run: |
+          Z=$(for f in sj-note*.zip; do echo "$(git log -1 --format=%ct -- "$f") $f"; done | sort -n | tail -1 | cut -d' ' -f2-)
+          echo "사용할 파일: $Z"
+          mkdir src && unzip -q "$Z" -d src
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
