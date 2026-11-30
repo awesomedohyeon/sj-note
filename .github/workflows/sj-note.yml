@@ -21,9 +21,10 @@ jobs:
           mkdir src && unzip -q sj-note.zip -d src
           mkdir _site && cd src && cp -r index.html g.html privacy.html sw.js manifest.webmanifest common student t icons ../_site/
       - uses: actions/upload-pages-artifact@v3
-        with: { path: _site }
+        with: { path: _site, name: 'github-pages-${{ github.run_attempt }}' }
       - id: dp
         uses: actions/deploy-pages@v4
+        with: { artifact_name: 'github-pages-${{ github.run_attempt }}' }
 
   server:
     name: 서버 (Firebase 규칙·함수)
@@ -78,13 +79,13 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
-      - name: 서명 키 준비
-        env: { KEYSTORE_B64: '${{ secrets.KEYSTORE_B64 }}' }
+      - name: 서명 비밀번호 확인
+        env: { KS_PASS: '${{ secrets.KS_PASS }}' }
         run: |
-          if [ -z "$KEYSTORE_B64" ]; then echo "::error::KEYSTORE_B64 비밀값이 없어요. 설치 안내를 확인하세요."; exit 1; fi
-          printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > src/android/sj.keystore || { echo "::error::KEYSTORE_B64 값이 잘렸거나 잘못 붙여 넣어졌어요. 처음부터 끝까지 다시 복사해 넣어 주세요."; exit 1; }
+          if [ -z "$KS_PASS" ]; then echo "::error::KS_PASS 비밀값이 없어요. GitHub Secrets에 KS_PASS를 넣어 주세요."; exit 1; fi
       - name: APK 빌드
         working-directory: src/android
+        env: { KS_PASS: '${{ secrets.KS_PASS }}' }
         run: gradle --no-daemon assembleStudentRelease assembleTeacherRelease
       - name: 파일 이름 정리
         run: |
